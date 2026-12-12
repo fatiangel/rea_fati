@@ -35,6 +35,12 @@ export const registerWebRuntimeCommands = (
     options: z.object({
       ...browserScopeOptions,
       observationMs: observationDuration(10_000, 1),
+      includeExtensionWorlds: z
+        .boolean()
+        .default(false)
+        .describe(
+          "Also attribute extension content scripts in the main frame",
+        ),
     }),
     run: ({ args, options }) =>
       withCommandCancellation((signal) =>
@@ -45,6 +51,7 @@ export const registerWebRuntimeCommands = (
               target_id: args.targetId,
               allowed_origins: options.allowedOrigins,
               observation_ms: options.observationMs,
+              include_extension_worlds: options.includeExtensionWorlds,
             },
             { progress: runtimeProgress, signal },
           );
@@ -64,7 +71,15 @@ export const registerWebRuntimeCommands = (
         .string()
         .describe("Native CSS selector; inspect the first main-document match"),
     }),
-    options: z.object({ ...browserScopeOptions }),
+    options: z.object({
+      ...browserScopeOptions,
+      includeExtensionWorlds: z
+        .boolean()
+        .default(false)
+        .describe(
+          "Also attribute extension content scripts in the main frame",
+        ),
+    }),
     run: ({ args, options }) =>
       withCommandCancellation((signal) =>
         logCliCommand(logger, "inspect-web-event-listeners", async () => {
@@ -74,6 +89,7 @@ export const registerWebRuntimeCommands = (
               target_id: args.targetId,
               selector: args.selector,
               allowed_origins: options.allowedOrigins,
+              include_extension_worlds: options.includeExtensionWorlds,
             },
             { signal },
           );

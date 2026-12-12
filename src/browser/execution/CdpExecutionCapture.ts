@@ -93,6 +93,9 @@ export const captureWebExecution = async (
     const verifiedMainScripts = mainScripts.filter((id) =>
       sources.belongsToDocument(id),
     );
+    const extensionScripts = verifiedMainScripts.filter(
+      (id) => sources.worldOf(id) === "extension_content_script",
+    ).length;
     const sample =
       parsed?.success === true
         ? normalizePreciseCoverage(parsed.data, sources, retained)
@@ -126,7 +129,8 @@ export const captureWebExecution = async (
       requests: verifiedRequests,
       excluded_requests: requests.excluded,
       script_inventory: {
-        main_document_scripts: verifiedMainScripts.length,
+        main_document_scripts: verifiedMainScripts.length - extensionScripts,
+        extension_content_scripts: extensionScripts,
         not_reported_script_ids: verifiedMainScripts.filter(
           (id) => !reportedIds.has(id),
         ),
@@ -142,7 +146,9 @@ export const captureWebExecution = async (
         page_ownership: "external",
       },
       limitations: [
-        "Website source ownership requires the selected main frame and a proven default execution world. Isolated, worker and unknown worlds are excluded from coverage/source joins; referenced producer context metadata is retained.",
+        input.include_extension_worlds
+          ? "Source ownership requires the selected main frame and either a proven default world or an isolated world whose context origin is chrome-extension:// (world: extension_content_script). Other isolated, worker and unknown worlds are excluded from coverage/source joins; referenced producer context metadata is retained. Extension service workers, popups and options pages are separate targets."
+          : "Website source ownership requires the selected main frame and a proven default execution world. Isolated (including extension content-script), worker and unknown worlds are excluded from coverage/source joins unless include_extension_worlds is set; referenced producer context metadata is retained.",
         "Precise coverage resets counters, retains execution records and prevents optimized execution until stopped. Timing and JIT behavior are affected.",
         "Only the selected main document's proven frame/context scripts are attributed. Child frames, workers, service workers, WebAssembly and scripts without ownership metadata remain outside this operation.",
         "V8 reports nested function/block ranges and counts, not a chronological trace. Counts must not be summed across overlapping ranges; zero counts concern this instrumented window only.",

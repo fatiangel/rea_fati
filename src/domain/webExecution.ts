@@ -5,6 +5,7 @@ import {
   webRuntimeScopeSchema,
   webRuntimeSourceSchema,
   webRuntimeTargetSchema,
+  webRuntimeWorldSchema,
 } from "./webRuntime.js";
 import { browserVersionSchema } from "./browserObservationSchemas.js";
 
@@ -53,6 +54,7 @@ export const webExecutionSchema = z.object({
       z.object({
         script_id: z.string().min(1),
         reported_url: z.string(),
+        world: webRuntimeWorldSchema.unwrap(),
         functions: z.array(functionSchema),
       }),
     ),
@@ -76,6 +78,7 @@ export const webExecutionSchema = z.object({
   excluded_requests: z.number().int().min(0),
   script_inventory: z.object({
     main_document_scripts: z.number().int().min(0),
+    extension_content_scripts: z.number().int().min(0),
     not_reported_script_ids: z.array(z.string().min(1)),
     coverage_absence: z.literal("unknown"),
   }),

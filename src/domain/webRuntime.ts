@@ -25,12 +25,31 @@ const START_LINE =
 const START_COLUMN =
   "Zero-based UTF-16 column where the script text starts on that line of its enclosing resource.";
 
+const INCLUDE_EXTENSION_WORLDS =
+  "Also attribute browser-extension content scripts injected into the selected main frame. Only isolated worlds whose context origin is chrome-extension:// and whose frame is the selected main frame qualify; DevTools, automation and other isolated worlds stay excluded. Extension service workers, popups and options pages are separate targets and remain outside this scope.";
+
 /** Scope for one externally owned page; omitted origins select its current origin. */
 export const webRuntimeScopeSchema = z.strictObject({
   cdp_endpoint: browserEndpointSchema,
   allowed_origins: browserAllowedOriginsSchema,
   target_id: z.string().min(1),
+  include_extension_worlds: z
+    .boolean()
+    .default(false)
+    .describe(INCLUDE_EXTENSION_WORLDS),
 });
+
+/** Which proven execution world of the selected main frame produced a script. */
+export const webRuntimeWorldSchema = z
+  .enum(["page", "extension_content_script"])
+  .nullable()
+  .describe(
+    "page: the main frame's default world. extension_content_script: an extension's isolated world in the main frame, with its chrome-extension:// origin in reported_execution_context. null: ownership was not established.",
+  );
+export type WebRuntimeWorld = z.infer<typeof webRuntimeWorldSchema>;
+
+/** Extension content scripts run in isolated worlds whose context origin is the extension's. */
+export const EXTENSION_CONTEXT_ORIGIN = /^chrome-extension:\/\/[a-p]{32}$/u;
 
 /** Source evidence is bound by the selected CDP session's script ID, never URL equality. */
 export const webRuntimeSourceSchema = z.object({
@@ -40,6 +59,7 @@ export const webRuntimeSourceSchema = z.object({
   reported_execution_context: jsonObjectSchema.nullable(),
   reported_script_context_aux_data: jsonObjectSchema.nullable(),
   frame_id: z.string().nullable(),
+  world: webRuntimeWorldSchema,
   producer_hash: z.string().nullable(),
   source_map_url: z.string().nullable(),
   has_source_url: z.boolean().nullable(),

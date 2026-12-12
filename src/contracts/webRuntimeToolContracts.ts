@@ -29,6 +29,15 @@ export const WEB_RUNTIME_TOOL_CONTRACTS = [
           observation_ms: 10_000,
         },
       },
+      {
+        title: "Include an extension's content scripts in the page",
+        input: {
+          cdp_endpoint: "http://127.0.0.1:9222",
+          target_id: "TARGET_ID_FROM_LIST_BROWSER_TARGETS",
+          observation_ms: 10_000,
+          include_extension_worlds: true,
+        },
+      },
     ],
   },
   {

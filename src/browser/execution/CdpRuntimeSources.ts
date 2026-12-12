@@ -5,8 +5,10 @@ import { AnalysisOutputError } from "../../domain/analysisErrorCore.js";
 import { sanitizeBrowserUrl } from "../../domain/browserObservation.js";
 import { jsonObjectSchema } from "../../domain/jsonValue.js";
 import {
+  EXTENSION_CONTEXT_ORIGIN,
   WEB_RUNTIME_LIMITS,
   type WebRuntimeSource,
+  type WebRuntimeWorld,
   type webRuntimeLocationSchema,
 } from "../../domain/webRuntime.js";
 import type { CdpEvent } from "../CdpConnection.js";
@@ -37,7 +39,10 @@ export class CdpRuntimeSources {
   #retainedBytes = 0;
   #sourceBytes = 0;
   #failure: AnalysisError | undefined;
-  constructor(readonly session: CdpRuntimeSession) {}
+  constructor(
+    readonly session: CdpRuntimeSession,
+    readonly includeExtensionWorlds = false,
+  ) {}
 
   /** Subscribe before enabling Debugger; existing uncollected scripts are replayed by the producer. */
   ingest(event: CdpEvent, retainNewMetadata = true): void {
@@ -108,37 +113,58 @@ export class CdpRuntimeSources {
     }
   }
 
-  /** Only proven default worlds of the selected main frame establish website source ownership. */
+  /** Only proven worlds of the selected main frame establish source ownership. */
   belongsToDocument(scriptId: string): boolean {
+    return this.worldOf(scriptId) !== null;
+  }
+
+  /**
+   * The main frame's default world always qualifies. With the caller's opt-in,
+   * an extension content-script world qualifies too: both metadata reports must
+   * agree it is isolated, and the context origin must be chrome-extension://.
+   * Unknown, contradictory, worker and other isolated worlds stay null.
+   */
+  worldOf(scriptId: string): WebRuntimeWorld {
     const script = this.scripts.get(scriptId);
     if (
       script === undefined ||
       this.#changed.has(scriptId) ||
       this.#changedContexts.has(script.executionContextId)
     )
-      return false;
+      return null;
     const scriptContext = script.executionContextAuxData;
-    const context = this.#contexts.get(script.executionContextId)?.auxData;
-    const worlds = [scriptContext, context];
+    const reportedContext = this.#contexts.get(script.executionContextId);
+    const context = reportedContext?.auxData;
+    const reported = scriptContext?.frameId;
+    const contextFrame = context?.frameId;
     if (
-      worlds.some(
+      (reported !== undefined &&
+        contextFrame !== undefined &&
+        reported !== contextFrame) ||
+      (reported ?? contextFrame) !== this.session.target.frame_id
+    )
+      return null;
+    const worlds = [scriptContext, context];
+    const isPage =
+      !worlds.some(
         (world) =>
           world?.isDefault === false ||
           (world?.type !== undefined && world.type !== "default"),
-      ) ||
-      !worlds.some(
+      ) &&
+      worlds.some(
         (world) => world?.isDefault === true || world?.type === "default",
-      )
-    )
-      return false;
-    const reported = scriptContext?.frameId;
-    const contextFrame = context?.frameId;
-    return (
-      (reported === undefined ||
-        contextFrame === undefined ||
-        reported === contextFrame) &&
-      (reported ?? contextFrame) === this.session.target.frame_id
-    );
+      );
+    if (isPage) return "page";
+    const isExtension =
+      this.includeExtensionWorlds &&
+      context !== undefined &&
+      worlds.every(
+        (world) =>
+          world === undefined ||
+          (world.isDefault === false && world.type === "isolated"),
+      ) &&
+      EXTENSION_CONTEXT_ORIGIN.test(reportedContext?.origin ?? "");
+    return isExtension ? "extension_content_script" : null;
   }
 
   /** Retain complete script text and compute a digest distinct from the producer hash. */
@@ -147,7 +173,8 @@ export class CdpRuntimeSources {
     for (const scriptId of new Set(scriptIds)) {
       if (this.#sources.has(scriptId)) continue;
       const script = this.scripts.get(scriptId);
-      const owned = this.belongsToDocument(scriptId);
+      const world = this.worldOf(scriptId);
+      const owned = world !== null;
       const context =
         script === undefined
           ? undefined
@@ -163,6 +190,7 @@ export class CdpRuntimeSources {
             ? null
             : jsonObjectSchema.parse(script.executionContextAuxData),
         frame_id: owned ? this.session.target.frame_id : null,
+        world,
         producer_hash: script?.hash ?? null,
         source_map_url: script?.sourceMapURL ?? null,
         has_source_url: script?.hasSourceURL ?? null,
@@ -178,7 +206,9 @@ export class CdpRuntimeSources {
           state: "excluded",
           reason: this.#changed.has(scriptId)
             ? "The script changed identity during observation; source attribution is unknown."
-            : "Selected main-document default-world ownership was not established.",
+            : this.includeExtensionWorlds
+              ? "Selected main-document default-world or extension content-script ownership was not established."
+              : "Selected main-document default-world ownership was not established.",
         },
       };
       if (owned && script?.scriptLanguage !== "WebAssembly")
@@ -232,6 +262,7 @@ export class CdpRuntimeSources {
         ? ` Previous source read failure: ${item.source.reason}`
         : "";
     item.frame_id = null;
+    item.world = null;
     item.source = {
       state: "excluded",
       reason: `The script or context changed identity during source collection; attribution is unknown.${previous}`,
