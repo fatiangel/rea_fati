@@ -20,7 +20,8 @@ export const normalizePreciseCoverage = (
   const scripts: WebExecution["coverage"]["scripts"] = [];
   let excluded = 0;
   for (const script of parsed.result) {
-    if (!sources.belongsToDocument(script.scriptId)) {
+    const world = sources.worldOf(script.scriptId);
+    if (world === null) {
       excluded += 1;
       continue;
     }
@@ -28,6 +29,7 @@ export const normalizePreciseCoverage = (
     scripts.push({
       script_id: script.scriptId,
       reported_url: sources.sourceUrl(script.scriptId, script.url),
+      world,
       functions: script.functions.map((fn) => ({
         name: fn.functionName,
         is_block_coverage: fn.isBlockCoverage,

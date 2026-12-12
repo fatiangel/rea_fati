@@ -96,7 +96,9 @@ export const captureWebEventListeners = async (
       limitations: [
         "Inspects listeners registered directly on the first native CSS match in the selected main document. Delegated ancestor listeners, descendants, closed shadow roots and framework registries are not enumerated.",
         "Native CDP listener descriptors report callback locations; registration time, dispatch history and UI causality remain unknown. REA does not dispatch an event, evaluate JavaScript or invoke a handler.",
-        "Source identity uses this session's script ID and proven main-frame default-world metadata. Isolated or unknown worlds cannot establish website callback/source joins. A URL or sourceURL declaration never establishes identity or execution.",
+        input.include_extension_worlds
+          ? "Source identity uses this session's script ID and proven main-frame metadata: the default world, or an isolated world whose context origin is chrome-extension:// (world: extension_content_script). Other isolated and unknown worlds cannot establish callback/source joins. A URL or sourceURL declaration never establishes identity or execution."
+          : "Source identity uses this session's script ID and proven main-frame default-world metadata. Isolated (including extension content-script, unless include_extension_worlds is set) or unknown worlds cannot establish website callback/source joins. A URL or sourceURL declaration never establishes identity or execution.",
         "Source text is retained inline with its independently computed UTF-8 digest; the producer hash is preserved separately. Missing source ownership or collected scripts remain explicit.",
         "REA releases its remote object group, disables enabled domains and detaches its transport; the externally owned page remains open.",
       ],

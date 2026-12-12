@@ -73,7 +73,11 @@ export class CdpWebRuntimeProvider implements WebRuntimePort {
     let result: Result<T, AnalysisError>;
     try {
       session = await CdpRuntimeSession.open(input, operation, options);
-      result = ok(schema.parse(await capture(new CdpRuntimeSources(session))));
+      const sources = new CdpRuntimeSources(
+        session,
+        input.include_extension_worlds,
+      );
+      result = ok(schema.parse(await capture(sources)));
     } catch (cause: unknown) {
       result = err(
         cause instanceof AnalysisError

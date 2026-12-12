@@ -47,6 +47,7 @@ export const webExecutionFixture = (
   sources: [],
   script_inventory: {
     main_document_scripts: 0,
+    extension_content_scripts: 0,
     not_reported_script_ids: [],
     coverage_absence: "unknown",
   },
